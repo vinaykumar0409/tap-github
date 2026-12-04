@@ -10,7 +10,7 @@ import re
 import time
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin
 
 import requests
 
@@ -37,14 +37,13 @@ def scrape_dependents(
 
     soup = BeautifulSoup(response.content, "html.parser")
     # Navigate through Package toggle if present
-    base_url = urlparse(response.url).hostname or "github.com"
     options = soup.find_all("a", class_="select-menu-item")
     links = [link["href"] for link in options] if len(options) > 0 else [response.url]
 
     logger.debug(links)
 
     for link in links:
-        yield from _scrape_dependents(f"https://{base_url}/{link}", logger)
+        yield from _scrape_dependents(urljoin(response.url, str(link)), logger)
 
 
 def _scrape_dependents(url: str, logger: logging.Logger) -> Iterable[dict[str, Any]]:
@@ -56,6 +55,7 @@ def _scrape_dependents(url: str, logger: logging.Logger) -> Iterable[dict[str, A
     while url:
         logger.debug(url)
         response = s.get(url)
+        response.raise_for_status()
         soup = BeautifulSoup(response.content, "html.parser")
 
         repo_names = [
@@ -94,7 +94,7 @@ def _scrape_dependents(url: str, logger: logging.Logger) -> Iterable[dict[str, A
             break
         if next_link is not None:
             href = next_link["href"]
-            url = str(href if not isinstance(href, list) else href[0])
+            url = urljoin(response.url, str(href if not isinstance(href, list) else href[0]))
             time.sleep(1)
         else:
             url = ""  # type: ignore[unreachable]
